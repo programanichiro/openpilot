@@ -14,13 +14,16 @@ from collections.abc import Callable
 from collections import deque
 from enum import IntEnum, StrEnum
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 from importlib.resources import as_file, files
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.hardware import HARDWARE, PC
 from openpilot.system.ui.lib.multilang import FONT_FALLBACK_LANGUAGES, TRANSLATIONS_DIR, multilang
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.params import Params
+
+if TYPE_CHECKING:
+  from openpilot.system.ui.widgets import Widget
 
 _DEFAULT_FPS = int(os.getenv("FPS", {'tizi': 20}.get(HARDWARE.get_device_type(), 60)))
 FPS_LOG_INTERVAL = 5  # Seconds between logging FPS drops
@@ -236,7 +239,7 @@ class GuiApplication:
     self._last_fps_log_time: float = time.monotonic()
     self._frame = 0
     self._window_close_requested = False
-    self._nav_stack: list[object] = []
+    self._nav_stack: list[Widget] = []
     self._nav_stack_ticks: list[Callable[[], None]] = []
     #self._nav_stack_widgets_to_render = 1 if (self.big_ui() and Params().get_bool("C4UIOnC3X") == False) else 2 #こうするとC4UIOnC3Xでもpopの描画がc4ライクになる。
     self._nav_stack_widgets_to_render = 1 if self.big_ui() else 2
@@ -380,6 +383,8 @@ class GuiApplication:
 
   def _ffmpeg_writer_thread(self):
     """Background thread that writes frames to ffmpeg."""
+    assert self._ffmpeg_queue is not None and self._ffmpeg_stop_event is not None
+    assert self._ffmpeg_proc is not None and self._ffmpeg_proc.stdin is not None
     while True:
       try:
         data = self._ffmpeg_queue.get(timeout=1.0)
@@ -393,7 +398,7 @@ class GuiApplication:
       except Exception:
         break
 
-  def push_widget(self, widget: object):
+  def push_widget(self, widget: "Widget"):
     if widget in self._nav_stack:
       cloudlog.warning("Widget already in stack, cannot push again!")
       return
@@ -472,7 +477,7 @@ class GuiApplication:
   def set_should_render(self, should_render: bool):
     self._should_render = should_render
 
-  def texture(self, asset_path: str, width: int | None = None, height: int | None = None,
+  def texture(self, asset_path: str, width: float | None = None, height: float | None = None,
               alpha_premultiply=False, keep_aspect_ratio=True, flip_x: bool = False) -> rl.Texture:
     if width is not None:
       width = round(width)
@@ -550,11 +555,13 @@ class GuiApplication:
   def close_ffmpeg(self):
     if self._ffmpeg_thread is not None:
       # Signal thread to stop, send sentinel, then wait for it to drain
+      assert self._ffmpeg_stop_event is not None and self._ffmpeg_queue is not None
       self._ffmpeg_stop_event.set()
       self._ffmpeg_queue.put(None)
       self._ffmpeg_thread.join(timeout=30)
 
     if self._ffmpeg_proc is not None:
+      assert self._ffmpeg_proc.stdin is not None
       self._ffmpeg_proc.stdin.flush()
       self._ffmpeg_proc.stdin.close()
       try:
@@ -652,7 +659,7 @@ class GuiApplication:
         if self._dim_color.a > 0:
           rl.draw_rectangle(0, 0, self._scaled_width, self._scaled_height, self._dim_color)
 
-        if RECORD:
+        if RECORD and self._ffmpeg_queue is not None:
           self._ffmpeg_queue.put(rl.cpu.screen().tobytes())  # Async write via background thread
 
         if BURN_IN_MODE:
@@ -818,28 +825,31 @@ class GuiApplication:
 
   def _patch_text_functions(self):
     # Wrap raylib text APIs to apply a global text size scale so our px sizes match Qt
-    if not hasattr(rl, "_orig_draw_text_ex"):
-      rl._orig_draw_text_ex = rl.draw_text_ex
+    orig_draw_text_ex = vars(rl).setdefault("_orig_draw_text_ex", rl.draw_text_ex)
 
     def _draw_text_ex_scaled(font, text, position, font_size, spacing, tint):
+<<<<<<< HEAD
       font = font_fallback(font, text)
       return rl._orig_draw_text_ex(font, text, position, font_size * FONT_SCALE, spacing, tint)
+=======
+      font = font_fallback(font)
+      return orig_draw_text_ex(font, text, position, font_size * FONT_SCALE, spacing, tint)
+>>>>>>> remotes/master
 
-    rl.draw_text_ex = _draw_text_ex_scaled
+    vars(rl).update(draw_text_ex=_draw_text_ex_scaled)
 
   def _patch_scissor_mode(self):
     if self._scale == 1.0:
       return
 
-    if not hasattr(rl, "_orig_begin_scissor_mode"):
-      rl._orig_begin_scissor_mode = rl.begin_scissor_mode
+    orig_begin_scissor_mode = vars(rl).setdefault("_orig_begin_scissor_mode", rl.begin_scissor_mode)
 
     def _begin_scissor_mode_scaled(x, y, width, height):
-      return rl._orig_begin_scissor_mode(
+      return orig_begin_scissor_mode(
         int(x * self._scale), int(y * self._scale),
         int(math.ceil(width * self._scale)), int(math.ceil(height * self._scale)))
 
-    rl.begin_scissor_mode = _begin_scissor_mode_scaled
+    vars(rl).update(begin_scissor_mode=_begin_scissor_mode_scaled)
 
   def _patch_blend_mode(self):
     if hasattr(rl, "begin_blend_mode"):
@@ -933,6 +943,7 @@ class GuiApplication:
     import io
     import pstats
 
+    assert self._render_profiler is not None
     self._render_profiler.disable()
     assert self._render_profile_start_time is not None
     elapsed_ms = (time.monotonic() - self._render_profile_start_time) * 1e3
