@@ -427,7 +427,12 @@ class MiciOffroadAlerts(NavScroller):
 
     for item in self._notification_items:
       self._scroller.items.remove(item)
-    self._notification_items = [NotificationItem(n) for n in notifications]
+    self._notification_items = []
+    for n in notifications:
+      try:
+        self._notification_items.append(NotificationItem(n))
+      except KeyError:
+        pass  # C3X でこの UI を使うと、icon などのない C3X 向けのお知らせが届く。表示できないので飛ばす
     self._scroller.add_widgets(self._notification_items)
     self._sort_items()
 
