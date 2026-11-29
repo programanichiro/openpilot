@@ -285,8 +285,7 @@ class LongitudinalMpc:
     x_lead_traj = x_lead + np.cumsum(T_DIFFS * v_lead_traj)
     return np.column_stack((x_lead_traj, v_lead_traj))
 
-<<<<<<< HEAD
-  def process_lead(self, lead, red_signal_flag, stop_distance):
+  def process_lead(self, model_lead, radar_lead, red_signal_flag, stop_distance):
     v_ego = self.x0[1]
     # 赤信号停止モード時、パス終端を疑似前走車として挿入
     if red_signal_flag == 3:  # 赤信号停止モード時
@@ -294,21 +293,13 @@ class LongitudinalMpc:
       v_lead = 0.0
       a_lead = 0.0
       a_lead_tau = _LEAD_ACCEL_TAU
-    elif lead is not None and lead.present:
-      x_lead = lead.dRel
-      v_lead = lead.vLead
-      a_lead = lead.aLeadK
-      a_lead_tau = lead.aLeadTau
-=======
-  def process_lead(self, model_lead, radar_lead):
-    v_ego = self.x0[1]
-    if radar_lead is not None and radar_lead.present:
+      model_prob = 0.0  # 停止線は止まっているので、モデルの前走車の予測は使わない
+    elif radar_lead is not None and radar_lead.present:
       x_lead = radar_lead.dRel
       v_lead = radar_lead.vLead
       a_lead = radar_lead.aLeadK
       a_lead_tau = radar_lead.aLeadTau
       model_prob = radar_lead.modelProb
->>>>>>> remotes/master
     else:
       # Fake a fast lead car, so mpc can keep running in the same mode
       x_lead = 50.0
@@ -324,13 +315,6 @@ class LongitudinalMpc:
     v_lead = np.clip(v_lead, 0.0, 1e8)
     a_lead = np.clip(a_lead, -10., 5.)
 
-<<<<<<< HEAD
-  def update(self, radarstate, personality=log.LongitudinalPersonality.standard, red_signal_flag=0, stop_distance=0.0):
-    t_follow = get_T_FOLLOW(personality)
-
-    lead_xv_0 = self.process_lead(radarstate.leadOne, red_signal_flag, stop_distance)
-    lead_xv_1 = self.process_lead(radarstate.leadTwo, red_signal_flag, stop_distance)
-=======
     # radar only lead traj estimate
     a_radar = a_lead * np.exp(-a_lead_tau * (T_IDXS**2) / 2.)
     radar_xv = self.integrate_lead(x_lead, v_lead, a_radar)
@@ -353,12 +337,11 @@ class LongitudinalMpc:
 
     return radar_xv
 
-  def update(self, modelV2, radarstate, personality=log.LongitudinalPersonality.standard):
+  def update(self, modelV2, radarstate, personality=log.LongitudinalPersonality.standard, red_signal_flag=0, stop_distance=0.0):
     t_follow = get_T_FOLLOW(personality)
 
-    lead_xv_0 = self.process_lead(modelV2.leadsV3[0] if modelV2 is not None else None, radarstate.leadOne)
-    lead_xv_1 = self.process_lead(modelV2.leadsV3[1] if modelV2 is not None else None, radarstate.leadTwo)
->>>>>>> remotes/master
+    lead_xv_0 = self.process_lead(modelV2.leadsV3[0] if modelV2 is not None else None, radarstate.leadOne, red_signal_flag, stop_distance)
+    lead_xv_1 = self.process_lead(modelV2.leadsV3[1] if modelV2 is not None else None, radarstate.leadTwo, red_signal_flag, stop_distance)
 
     # To estimate a safe distance from a moving lead, we calculate how much stopping
     # distance that lead needs as a minimum. We can add that to the current distance

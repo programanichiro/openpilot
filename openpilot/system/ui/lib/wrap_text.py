@@ -40,13 +40,8 @@ def _break_long_word(font: rl.Font, word: str, font_size: int, max_width: float,
 _cache: dict[int, list[str]] = {}
 
 
-<<<<<<< HEAD
-def wrap_text(font: rl.Font, text: str, font_size: int, max_width: int, spacing: float = 0) -> list[str]:
-  font = font_fallback(font, text)
-=======
 def wrap_text(font: rl.Font, text: str, font_size: int, max_width: float, spacing: float = 0) -> list[str]:
-  font = font_fallback(font)
->>>>>>> remotes/master
+  font = font_fallback(font, text)
   spacing = round(spacing, 4)
   key = hash((font.texture.id, text, font_size, max_width, spacing))
   if key in _cache:

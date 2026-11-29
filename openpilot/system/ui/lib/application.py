@@ -828,13 +828,8 @@ class GuiApplication:
     orig_draw_text_ex = vars(rl).setdefault("_orig_draw_text_ex", rl.draw_text_ex)
 
     def _draw_text_ex_scaled(font, text, position, font_size, spacing, tint):
-<<<<<<< HEAD
       font = font_fallback(font, text)
-      return rl._orig_draw_text_ex(font, text, position, font_size * FONT_SCALE, spacing, tint)
-=======
-      font = font_fallback(font)
       return orig_draw_text_ex(font, text, position, font_size * FONT_SCALE, spacing, tint)
->>>>>>> remotes/master
 
     vars(rl).update(draw_text_ex=_draw_text_ex_scaled)
 

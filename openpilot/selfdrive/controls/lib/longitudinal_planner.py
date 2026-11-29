@@ -982,10 +982,8 @@ class LongitudinalPlanner:
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
-      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality)
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
-<<<<<<< HEAD
     stop_d = 0
     mpc_red_signal_flag = g_red_signal_scan_flag
     if g_red_signal_scan_flag == 3: #3:赤信号停止動作中
@@ -998,10 +996,10 @@ class LongitudinalPlanner:
       v_stop = self.mpc.x0[1]
       # MPC は停止線の STOP_DISTANCE + 1m(long_mpc の手前補正)手前で止まるので、その分だけ先に置く
       stop_d = min(v_stop * v_stop / (2.0 * STOP_LINE_DECEL), v_stop * MAX_T) + STOP_DISTANCE + 1.0
-    self.mpc.update(sm['radarState'], personality=personality, red_signal_flag=mpc_red_signal_flag, stop_distance=stop_d)
-=======
-      self.mpc.update(None, sm['radarState'], personality=personality)
->>>>>>> remotes/master
+    # 公式と同じく、モデルの前走車の予測を使うのは openpilot が縦制御するときだけ。
+    # 疑似停止線は set_cur_state 後の self.mpc.x0 を使うので、update はその後でまとめて呼ぶ
+    model_v2 = sm['modelV2'] if self.CP.openpilotLongitudinalControl else None
+    self.mpc.update(model_v2, sm['radarState'], personality=personality, red_signal_flag=mpc_red_signal_flag, stop_distance=stop_d)
 
     self.v_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.v_solution)
     self.a_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.a_solution)
