@@ -302,8 +302,8 @@ class HudRenderer(Widget):
 
     speed_waku = self.status_col
     if self.red_signal_scan_flag >= 1: #== 1
-      if (self.speed > 45 and self.clipped_brightness0 >= 90 #昼は45超を信頼度低いとする。
-          or self.speed > 65 and self.clipped_brightness0 < 90): #夜は65超を信頼度低いとする。
+      if ((self.speed > 45 and self.clipped_brightness0 >= 90) #昼は45超を信頼度低いとする。
+          or (self.speed > 65 and self.clipped_brightness0 < 90)): #夜は65超を信頼度低いとする。
         speed_waku = rl.Color(171, 171, 0 , 255)
       else:
         speed_waku = rl.Color(0xff, 0, 0 , 255)
@@ -1014,7 +1014,7 @@ class HudRenderer(Widget):
         self.a1 = 200
       if self.is_cruise_set:
         acc_speed = self.set_speed
-        if acc_speed > 0 and (acc_speed < (31 if self.tss_type <= 1 else 26.0)) or (acc_speed > 109.0 and self.phv_2019 == False and self.tss_type <= 1):
+        if (acc_speed > 0 and (acc_speed < (31 if self.tss_type <= 1 else 26.0))) or (acc_speed > 109.0 and self.phv_2019 == False and self.tss_type <= 1):
           self.a0 = 200
 
     if self.red_signal_scan_flag_txt_ct % 7 == 0:

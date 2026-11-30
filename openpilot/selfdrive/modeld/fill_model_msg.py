@@ -117,7 +117,7 @@ def fill_driving_model_data(msg: capnp._DynamicStructBuilder, modelv2_send: capn
     else:
       value_STEERING_CENTER_calibration = 0
     #handle_center = 0 #STEERING_CENTER,もうhandle_center_info.txtもいらないか。
-    global STEERING_CENTER_calibration_update_count,g_lane_d,g_lane_d_dim
+    global STEERING_CENTER_calibration_update_count,g_lane_d
     STEERING_CENTER_calibration_update_count += 1
     if len(STEERING_CENTER_calibration) >= STEERING_CENTER_calibration_max:
       #handle_center = value_STEERING_CENTER_calibration #動的に求めたハンドルセンターを使う。

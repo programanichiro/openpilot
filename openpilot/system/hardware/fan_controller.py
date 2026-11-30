@@ -115,7 +115,7 @@ class FanController:
         delete_date = datetime.datetime.now().timestamp() - 30*24*3600 #30日前
         for index, record in enumerate(records):
           if index % 2 != 1:
-            row_id , latitude, longitude, bearing, velocity,timestamp = record
+            row_id , _latitude, _longitude, _bearing, _velocity,_timestamp = record
             self.cur.execute("DELETE FROM speeds WHERE id = ? and timestamp < ?", (row_id,delete_date)) #60日前の奇数番目のレコードを削除
         self.conn.commit() #一旦コミットしないとVACUUMできない。
 
@@ -800,7 +800,7 @@ class FanController:
       velo_max = 0
       velo_max_ct = 0
       for row in self.cur: #一度ループさせると消える。
-        row_id , latitude, longitude, bearing, velocity,timestamp , abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
+        row_id , latitude, longitude, bearing, velocity,_timestamp , _abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
         velo_max_ct += 1
         if velo_max < velocity and abs(latitude-self.latitude) < earth_ang and abs(longitude-self.longitude) < earth_ang:
           rows.append(row) #取っておく
@@ -816,7 +816,7 @@ class FanController:
           velo_70 = (velo_max - limitspeed_min) * 0.7 + limitspeed_min #まず70〜90を検査する。
           #velo_95 = (velo_max - limitspeed_min) * 0.95 + limitspeed_min
           for row in rows: #rowsは何度でも使える。
-            row_id , latitude, longitude, bearing, velocity,timestamp , abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
+            row_id , latitude, longitude, bearing, velocity,_timestamp , _abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
             if velo_70 <= velocity: #rowsが自車近傍のみなので、以降の条件はいらない,and velocity <= velo_95 and abs(latitude-self.latitude) < earth_ang and abs(longitude-self.longitude) < earth_ang:
               velo_ave_ct += 1
               velo_ave += velocity
@@ -833,7 +833,7 @@ class FanController:
           self.min_distance_old = 0
           velo_80 = (velo_max - limitspeed_min) * 0.8 + limitspeed_min
           for row in rows: #rowsは何度でも使える。
-            row_id , latitude, longitude, bearing, velocity,timestamp , abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
+            row_id , latitude, longitude, bearing, velocity,_timestamp , _abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
             if velo_80 <= velocity: #rowsが自車近傍のみなので、以降の条件はいらない,and abs(latitude-self.latitude) < earth_ang and abs(longitude-self.longitude) < earth_ang:
               velo_ave_ct += 1
               velo_ave += velocity
@@ -844,7 +844,7 @@ class FanController:
           del_speed_max_id = 0
           del_speed_min_id = 0
           for row in rows: #rowsは何度でも使える。
-            row_id , latitude, longitude, bearing, velocity,timestamp , abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
+            row_id , latitude, longitude, bearing, velocity,_timestamp , _abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
             if del_speed_max <= velocity:
               del_speed_max = velocity
               del_speed_max_id = row_id
@@ -874,7 +874,7 @@ class FanController:
 
           del_db_del = False
           for row in rows: #rowsは何度でも使える。
-            row_id , latitude, longitude, bearing, velocity,timestamp , abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
+            row_id , latitude, longitude, bearing, velocity,_timestamp , _abs_bear = row #サブクエリ使うとabs_bearがくっついてしまう
             if velocity > cri: #MAX値より速いデータを削除
               self.cur.execute("DELETE FROM speeds WHERE id = ?", (row_id,)) #一つずつループして削除、一つでもカンマが必要。
               self.db_del += 1

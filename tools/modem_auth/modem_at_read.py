@@ -405,6 +405,6 @@ def main(argv=None) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (Exception, KeyboardInterrupt):  # noqa: BLE001 -- Never expose modem data in a traceback.
+    except (Exception, KeyboardInterrupt):  # Never expose modem data in a traceback.
         print("modem_at_read: operation failed; error details suppressed.", file=sys.stderr)
         sys.exit(1)

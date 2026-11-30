@@ -26,6 +26,7 @@ logging.basicConfig(
   format="%(asctime)s.%(msecs)03d %(levelname)-7s modem: %(message)s",
   datefmt="%H:%M:%S",
 )
+logger = logging.getLogger("modem")
 
 AT_PORT = "/dev/modem_at0"
 PPP_PORT = "/dev/modem_at1"
@@ -96,7 +97,7 @@ def _cleanup_pppd_auth():
     except FileNotFoundError:
       pass
     except OSError:
-      logging.warning("failed to remove stale PPP auth file")
+      logger.warning("failed to remove stale PPP auth file")
 
 
 @contextmanager
@@ -179,7 +180,7 @@ class PPPSession:
           f.write(f'user "{auth[1]}"\npassword "{auth[2]}"\n')
         cmd = PPPD_CMD[:-4] + ["file", self._auth_path]
       except Exception:
-        logging.warning("failed to create PPP auth file; using default options")
+        logger.warning("failed to create PPP auth file; using default options")
         if fd is not None:
           try:
             os.close(fd)
@@ -188,7 +189,7 @@ class PPPSession:
         self._remove_auth_file()
     self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     self._peer = ""
-    logging.info(f"PPP dialing CID {DIAL_CID}")
+    logger.info(f"PPP dialing CID {DIAL_CID}")
 
   def kill(self):
     self._remove_auth_file()
@@ -203,7 +204,7 @@ class PPPSession:
       except FileNotFoundError:
         self._auth_path = None
       except OSError:
-        logging.warning("failed to remove PPP auth file")
+        logger.warning("failed to remove PPP auth file")
 
   @staticmethod
   def reset_data_port():
@@ -215,7 +216,7 @@ class PPPSession:
         time.sleep(0.2)
         fcntl.ioctl(fd, termios.TIOCMBIS, dtr)
     except Exception as e:
-      logging.warning(f"data port reset failed: {e}")
+      logger.warning(f"data port reset failed: {e}")
 
   def has_exited(self) -> bool:
     return self._proc is not None and self._proc.poll() is not None
@@ -240,7 +241,7 @@ class PPPSession:
       IPv4Address(ip)
       IPv4Address(peer)
     except AddressValueError:
-      logging.warning(f"refusing route install with non-IPv4 ip={ip!r} peer={peer!r}")
+      logger.warning(f"refusing route install with non-IPv4 ip={ip!r} peer={peer!r}")
       self.kill()
       return False
     self.cleanup_routes()
@@ -252,11 +253,11 @@ class PPPSession:
     for cmd in cmds:
       r = subprocess.run(cmd, capture_output=True, text=True)
       if r.returncode != 0:
-        logging.warning(f"route install failed ({' '.join(cmd[1:])}): {r.stderr.strip()}")
+        logger.warning(f"route install failed ({' '.join(cmd[1:])}): {r.stderr.strip()}")
         self.cleanup_routes()
         self.kill()
         return False
-    logging.info(f"route set up for {ip} via {peer}")
+    logger.info(f"route set up for {ip} via {peer}")
     self._peer = peer
     return True
 
@@ -268,10 +269,10 @@ class PPPSession:
                 ["sudo", "resolvectl", "default-route", "ppp0", "yes"]):
       r = subprocess.run(cmd, capture_output=True, text=True)
       if r.returncode != 0:
-        logging.warning(f"resolvectl failed ({' '.join(cmd[1:])}): {r.stderr.strip()}")
+        logger.warning(f"resolvectl failed ({' '.join(cmd[1:])}): {r.stderr.strip()}")
         self.kill()
         return False
-    logging.info(f"resolvectl: ppp0 DNS = {dns_servers}")
+    logger.info(f"resolvectl: ppp0 DNS = {dns_servers}")
     return True
 
   @staticmethod
@@ -333,7 +334,7 @@ class Modem:
   def _publish_state(self, **kwargs):
     reg = kwargs.get("registration")
     if reg != self.S["registration"] and reg in ("denied", "searching", "not_registered"):
-      logging.info(f"last network cause (AT+CEER, may be stale): {self._at('AT+CEER')}")
+      logger.info(f"last network cause (AT+CEER, may be stale): {self._at('AT+CEER')}")
     self.S.update(kwargs)
     self.S["seconds_since_boot"] = time.monotonic()
     with tempfile.NamedTemporaryFile(mode="w", dir="/dev/shm", delete=False) as f:
@@ -370,7 +371,7 @@ class Modem:
           lines.append(line)
         return lines
     except (RuntimeError, TimeoutError, OSError) as e:
-      logging.info(f"AT {shown if shown is not None else cmd} failed: {type(e).__name__ if shown is not None else e}")
+      logger.info(f"AT {shown if shown is not None else cmd} failed: {type(e).__name__ if shown is not None else e}")
       return []
     finally:
       fcntl.flock(fd, fcntl.LOCK_UN)
@@ -435,24 +436,24 @@ class Modem:
       fcntl.flock(fd, fcntl.LOCK_UN)
       os.close(fd)
     if len(ports) != 2:
-      logging.warning(f"found AT ports {ports} in {ttys}, retrying")
+      logger.warning(f"found AT ports {ports} in {ttys}, retrying")
       return False
 
     for link, tty in zip((AT_PORT, PPP_PORT), reversed(ports), strict=True):
       subprocess.run(["sudo", "ln", "-sfn", os.path.basename(tty), link], capture_output=True)
-    logging.info(f"AT port {ports[1]}, PPP port {ports[0]}")
+    logger.info(f"AT port {ports[1]}, PPP port {ports[0]}")
     return True
 
   def _do_initializing(self):
     # udev がリンクを張る古い AGNOS ではそのまま使い、無いときだけ自分で張る
     if not os.path.exists(AT_PORT) and not self._sync_ports():
       return State.INITIALIZING
-    logging.info("port found, initializing")
+    logger.info("port found, initializing")
     self._ppp.kill()
     self._ppp.cleanup_routes()
 
     if not self._init_at_channel():
-      logging.warning("AT echo still on, retrying")
+      logger.warning("AT echo still on, retrying")
       return State.INITIALIZING
 
     # an interrupted re-registration can leave the modem deregistered
@@ -461,7 +462,7 @@ class Modem:
 
     identity = self._read_identity()
     if not identity["iccid"] or not identity["imei"]:
-      logging.warning(f"identity read incomplete: {identity}, retrying")
+      logger.warning(f"identity read incomplete: {identity}, retrying")
       return State.INITIALIZING
 
     self._configure_modem(identity["modem_version"])
@@ -482,7 +483,7 @@ class Modem:
         if self._auth_probe_tries < 3:
           self._auth_probe_tries += 1
           return State.INITIALIZING
-        logging.warning("modem has no APN auth command")
+        logger.warning("modem has no APN auth command")
         self._auth_unavailable = True
       else:
         self._auth_probe_tries = 0
@@ -495,7 +496,7 @@ class Modem:
     # blank APN lets the carrier supply one via PCO
     self._at(f'AT+CGDCONT={DIAL_CID},"IP","{self._apn}"')
     self._write_auth()
-    logging.info(f"APN '{self._apn or '(network-provided)'}' written to CID {DIAL_CID}, roaming={'on' if self._roaming_allowed else 'off'}")
+    logger.info(f"APN '{self._apn or '(network-provided)'}' written to CID {DIAL_CID}, roaming={'on' if self._roaming_allowed else 'off'}")
 
     self._sim_change = False  # clear since we just re-read identity with the new SIM
     self._publish_state(**identity)
@@ -519,7 +520,7 @@ class Modem:
 
     modem_version = first_line("AT+GMR")
 
-    logging.info(f"imei={imei} iccid={iccid} mcc_mnc={mcc_mnc} ver={modem_version}")
+    logger.info(f"imei={imei} iccid={iccid} mcc_mnc={mcc_mnc} ver={modem_version}")
     return {"imei": imei, "iccid": iccid, "mcc_mnc": mcc_mnc, "modem_version": modem_version}
 
   def _read_dial_apn(self) -> str | None:
@@ -536,7 +537,7 @@ class Modem:
     except ValueError as e:
       warning = str(e)
       if warning != self._auth_warning:
-        logging.warning(warning)
+        logger.warning(warning)
       self._auth_warning = warning
       return None
     self._auth_warning = ""
@@ -571,7 +572,7 @@ class Modem:
     self._reattach_tries = 2
     self._reattach_on_stall = True
     self._stall_since = None
-    logging.info("APN auth requires re-attach")
+    logger.info("APN auth requires re-attach")
 
   def _write_auth(self):
     if self._auth is None or self._auth_command is None:
@@ -587,12 +588,12 @@ class Modem:
     if profile is not None:
       password_ok = f"password ok={profile[2] == password}" if profile[2] is not None else "password not shown"
       result = f"readback protocol ok={profile[0] == protocol}, user ok={profile[1] == user}, {password_ok}"
-    logging.info(f"APN auth via {self._auth_command}: protocol={AUTH_PROTOCOLS[protocol]}, {result}")
+    logger.info(f"APN auth via {self._auth_command}: protocol={AUTH_PROTOCOLS[protocol]}, {result}")
 
   def _do_searching(self):
     new_roaming = self._is_roaming_allowed()
     if new_roaming != self._roaming_allowed:
-      logging.info(f"roaming changed: {self._roaming_allowed} -> {new_roaming}")
+      logger.info(f"roaming changed: {self._roaming_allowed} -> {new_roaming}")
       self._roaming_allowed = new_roaming
 
     # roaming was just synced; INITIALIZING writes the new APN and auth
@@ -605,7 +606,7 @@ class Modem:
 
     reg = self._parse_reg(v)
     greg = self._parse_reg(self._atv("AT+CGREG?", "+CGREG:") or "")
-    logging.debug(f"creg={reg} cgreg={greg} roaming_allowed={self._roaming_allowed}")
+    logger.debug(f"creg={reg} cgreg={greg} roaming_allowed={self._roaming_allowed}")
 
     if reg not in ("searching", "not_registered"):
       self._stall_since = None
@@ -639,7 +640,7 @@ class Modem:
 
   def _reattach(self, stalled=False):
     reason = "stalled" if stalled else "denied"
-    logging.info(f"registration {reason}, re-attaching with APN '{self._apn or '(network-provided)'}'")
+    logger.info(f"registration {reason}, re-attaching with APN '{self._apn or '(network-provided)'}'")
     self._reattach_tries -= 1
     self._at("AT+COPS=2")  # deregister
     if self._cops_mode() == "2":
@@ -656,12 +657,12 @@ class Modem:
 
   def _searching_idle(self):
     if self._sim_change or not os.path.exists(AT_PORT):
-      logging.info(f"-> reconnecting (sim_change={self._sim_change} port={os.path.exists(AT_PORT)})")
+      logger.info(f"-> reconnecting (sim_change={self._sim_change} port={os.path.exists(AT_PORT)})")
       return State.DISCONNECTING
     return State.SEARCHING
 
   def _do_connecting(self):
-    logging.info("starting pppd")
+    logger.info("starting pppd")
     self._ppp.reset_fail_counter()
     self._sim_change = False
     self._reattach_tries = 0  # registered, nothing left to apply
@@ -675,9 +676,9 @@ class Modem:
       return State.DISCONNECTING
     give_up = self._ppp.record_fail()
     if give_up:
-      logging.warning(f"PPP fail {self._ppp.fails}/{self._ppp.MAX_FAILS}, reconnecting")
+      logger.warning(f"PPP fail {self._ppp.fails}/{self._ppp.MAX_FAILS}, reconnecting")
       return State.DISCONNECTING
-    logging.warning(f"PPP fail {self._ppp.fails}/{self._ppp.MAX_FAILS}, retrying")
+    logger.warning(f"PPP fail {self._ppp.fails}/{self._ppp.MAX_FAILS}, retrying")
     self._ppp.reset_data_port()
     if not os.path.exists(AT_PORT):
       return State.DISCONNECTING
@@ -687,15 +688,15 @@ class Modem:
   def _params_changed(self) -> bool:
     auth_changed = self._read_auth() != self._auth
     if auth_changed:
-      logging.info("APN auth settings changed")
+      logger.info("APN auth settings changed")
       self._auth_changed = True
     new_apn = self._read_param("GsmApn")
     if new_apn != self._apn:
-      logging.info(f"GsmApn changed: '{self._apn}' -> '{new_apn}'")
+      logger.info(f"GsmApn changed: '{self._apn}' -> '{new_apn}'")
       return True
     new_roaming = self._is_roaming_allowed()
     if new_roaming != self._roaming_allowed:
-      logging.info(f"roaming changed: {self._roaming_allowed} -> {new_roaming}")
+      logger.info(f"roaming changed: {self._roaming_allowed} -> {new_roaming}")
       return True
     return auth_changed
 
@@ -704,7 +705,7 @@ class Modem:
       return
     iccid = (self._atv("AT+QCCID", "+QCCID:") or "").rstrip("F")
     if iccid and iccid != self.S["iccid"]:
-      logging.warning(f"iccid changed: {self.S['iccid']} -> {iccid}")
+      logger.warning(f"iccid changed: {self.S['iccid']} -> {iccid}")
       self._sim_change = True
 
   def _do_connected(self):
@@ -718,7 +719,7 @@ class Modem:
     return State.CONNECTED
 
   def _do_disconnecting(self):
-    logging.warning("reconnecting")
+    logger.warning("reconnecting")
     self._publish_state(**INITIAL_STATE)
     self._ppp.kill()
     self._ppp.cleanup_routes()
@@ -819,7 +820,7 @@ class Modem:
         "8.8.8.8",  # Google
         "1.1.1.1",  # Cloudflare
       ]
-      logging.warning(f"no cellular DNS servers reported by modem: {v!r}; using fallback {dns_servers}")
+      logger.warning(f"no cellular DNS servers reported by modem: {v!r}; using fallback {dns_servers}")
     return dns_servers
 
   def _poll_byte_counters(self) -> dict:
@@ -842,7 +843,7 @@ class Modem:
       self._publish_state(**s)
 
   def run(self):
-    logging.info("starting")
+    logger.info("starting")
     # --runtime のマスクは /run に置かれ再起動で消えるので、AGNOS のイメージには手を入れない。
     # stop で AGNOS 側の pppd も止まり、ExecStopPost で /dev/shm/modem が消えるので、状態の書き出しより先に行う
     if self._has_agnos_modem():
@@ -872,9 +873,9 @@ class Modem:
         state = handlers[state]()
         if state != prev:
           self._publish_state(state=state.value)
-          logging.info(f"{prev.value} -> {state.value}")
+          logger.info(f"{prev.value} -> {state.value}")
       except Exception:
-        logging.exception(f"error in {state.value}")
+        logger.exception(f"error in {state.value}")
         state = State.DISCONNECTING
       time.sleep(STATE_WAIT)
 

@@ -710,7 +710,7 @@ class GuiApplication:
 
     return new_font
 
-  def font(self, font_weight: FontWeight = FontWeight.NORMAL, new_str: str=None) -> rl.Font:
+  def font(self, font_weight: FontWeight = FontWeight.NORMAL, new_str: str | None=None) -> rl.Font:
     if new_str:
       #新しい文字があればfont作り直し
       if self._font_path.get(font_weight): #[]では無い場合に例外吐く。

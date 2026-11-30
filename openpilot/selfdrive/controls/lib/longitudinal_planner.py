@@ -144,8 +144,9 @@ class LongitudinalPlanner:
     self.weak_one_pedal = False #True:チョン押し後の16オーバー判定無効
     self.max_one_pedal = False #True:低速から16オーバーエンゲージした
 
-    if (self.CP.flags & ToyotaFlags.TSS2) or (self.CP.flags & ToyotaFlags.POWER_STEERING_TSS2.value): #47700はTSS2相当の操舵範囲
-      LIMIT_VC_A ,LIMIT_VC_B ,LIMIT_VC_C  = calc_limit_vc(8.7,13.6,57.0 , 92-4      ,65.5-4      ,31.0      ) #ハンドル60度で時速30km/h程度まで下げる設定。
+    #以下2年間も効いてなかった、今更なので封印。
+    #if (self.CP.flags & ToyotaFlags.TSS2) or (self.CP.flags & ToyotaFlags.POWER_STEERING_TSS2.value): #47700はTSS2相当の操舵範囲
+    #  LIMIT_VC_A ,LIMIT_VC_B ,LIMIT_VC_C  = calc_limit_vc(8.7,13.6,57.0 , 92-4      ,65.5-4      ,31.0      ) #ハンドル60度で時速30km/h程度まで下げる設定。
 
   def update(self, sm):
     v_ego = sm['carState'].vEgo
