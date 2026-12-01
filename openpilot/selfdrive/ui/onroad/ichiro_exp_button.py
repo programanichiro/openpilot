@@ -89,15 +89,12 @@ class IchiroExpButton(Widget):
 
   def _handle_mouse_release(self, _):
     super()._handle_mouse_release(_)
-    release_time_ms = time.monotonic_ns() / 1_000_000
-    if release_time_ms - self._press_time_ms > 1000:
-      #1秒以上長押し後に離すとここ。
-      self.steer_always = not self.steer_always
-      with open('/dev/shm/steer_always.txt','w') as fp2:
-        fp2.write('%d' % (1 if self.steer_always else 0))
-      with open('/data/steer_always.txt','w') as fp3:
-        fp3.write('%d' % (1 if self.steer_always else 0))
-      return
+    # 単押しでも1秒以上の長押しでも、離したときに MADS を切り替える（単押しには他に何も割り当てていない）
+    self.steer_always = not self.steer_always
+    with open('/dev/shm/steer_always.txt','w') as fp2:
+      fp2.write('%d' % (1 if self.steer_always else 0))
+    with open('/data/steer_always.txt','w') as fp3:
+      fp3.write('%d' % (1 if self.steer_always else 0))
 
   def _handle_mouse_press(self, _):
     super()._handle_mouse_press(_)
