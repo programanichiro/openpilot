@@ -11,8 +11,9 @@ from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.main import MainLayout
 from openpilot.selfdrive.ui.mici.layouts.main import MiciMainLayout
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.common.params import Params
 
-BIG_UI = gui_app.big_ui()
+BIG_UI = (gui_app.big_ui() and Params().get_bool("C4UIOnC3X") == False)
 
 
 def set_core_affinity(cores: set[int]):
@@ -29,10 +30,14 @@ def set_core_affinity(cores: set[int]):
 
 def main():
   cores = {5, }
-  # above plannerd and radard. the threads it starts don't inherit that, so they can't hold off the renderer
+  # the threads it starts don't inherit realtime priority, so they can't hold off the renderer
   config_realtime_process(0, Priority.CTRL_HIGH)
   if COMMA_HARDWARE:
     os.sched_setscheduler(0, os.SCHED_FIFO | os.SCHED_RESET_ON_FORK, os.sched_param(Priority.CTRL_HIGH))
+    try:
+      set_core_affinity(cores)
+    except OSError:  # offline in power save, the render loop moves us once it's back
+      pass
   # a thread waiting for the GIL takes it from the one holding it after this long
   sys.setswitchinterval(0.001)
 
@@ -41,6 +46,15 @@ def main():
     MainLayout()
   else:
     MiciMainLayout()
+
+  try:
+    os.rename('/data/force_prebuild', '/data/prev_force_prebuild') #元のforce_prebuildを残す。
+  except Exception as e:
+    pass
+  try:
+    os.remove('/data/agnos_update')
+  except Exception as e:
+    pass
 
   pm = messaging.PubMaster(['uiDebug'])
   for should_render, frame_time, cpu_time in gui_app.render():
