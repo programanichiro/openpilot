@@ -10,12 +10,19 @@ from openpilot.selfdrive.controls.radard import RADAR_TO_CAMERA
 from openpilot.selfdrive.locationd.calibrationd import HEIGHT_INIT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
+<<<<<<< HEAD
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, openpilot_available
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.polygon import draw_polygon, Gradient
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 import sys
+=======
+from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
+from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer as BaseModelRenderer, CLIP_MARGIN, MAX_DRAW_DISTANCE, STOCK_PATH_GRADIENT
+from openpilot.system.ui.lib.application import gui_app
+from openpilot.system.ui.lib.polygon import Gradient, draw_polygon
+>>>>>>> b919cedcde85b874e030028060af0792a734b577
 
 CLIP_MARGIN = 500
 MIN_DRAW_DISTANCE = 10.0
@@ -150,11 +157,14 @@ class ModelRenderer(Widget):
     self._torque_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
     self._visible = 0.0
+<<<<<<< HEAD
     # MADS で disengage 中もパスを明るく描くかどうか。engage 中は直前の値を保つ
     self._mads_visible = False
     # MADS の切り替わりも公式と同じ速さでアニメーションさせる
     self._mads_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._available_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
+=======
+>>>>>>> b919cedcde85b874e030028060af0792a734b577
 
     # 3x3 car space -> rect-origin space (draw methods add rect.x/y)
     self._car_space_transform = np.zeros((3, 3), dtype=np.float32)
@@ -236,6 +246,7 @@ class ModelRenderer(Widget):
     extrinsics_calibration = sm['extrinsicsCalibration']
     self._path_offset_z = extrinsics_calibration.height[0] if extrinsics_calibration.height else HEIGHT_INIT[0]
 
+<<<<<<< HEAD
     if sm.updated['carParams']:
       self._longitudinal_control = sm['carParams'].openpilotLongitudinalControl
 
@@ -271,10 +282,12 @@ class ModelRenderer(Widget):
     available = openpilot_available()
     self._available_filter.update(available)
 
+=======
+>>>>>>> b919cedcde85b874e030028060af0792a734b577
     model = sm['modelV2']
     radar_state = sm['radarState'] if sm.valid['radarState'] else None
     lead_one = radar_state.leadOne if radar_state else None
-    render_lead_indicator = self._longitudinal_control and radar_state is not None
+    render_lead_indicator = ui_state.has_longitudinal_control and radar_state is not None
 
     # Update model data when needed
     model_updated = sm.updated['modelV2']
@@ -289,9 +302,11 @@ class ModelRenderer(Widget):
       self._update_model(lead_one, path_x_array)
       self._transform_dirty = False
 
+    # lane lines and path fade out while disengaged
+    self._visible = 1 - self._status.weight(UIStatus.DISENGAGED)
     if self._visible > 1e-2:
       self._draw_lane_lines()
-    self._draw_path()
+      self._draw_path()
 
     # Fade out bottom of overlays for looks
     if gui_app.big_ui() == False:
@@ -311,12 +326,17 @@ class ModelRenderer(Widget):
       )
 
     if render_lead_indicator:
+<<<<<<< HEAD
       self._update_leads(sm, available)
+=======
+      self._update_lead_bars(sm)
+>>>>>>> b919cedcde85b874e030028060af0792a734b577
       self._draw_lead_indicator()
     else:
       self._lead_vehicles = [LeadVehicle(), LeadVehicle()]
       self._stop_point = StopPoint()
 
+<<<<<<< HEAD
     if render_lead_indicator:
       leads = model.leadsV3
       leads_num = len(leads)
@@ -340,6 +360,9 @@ class ModelRenderer(Widget):
     self._acceleration_x = np.array(model.acceleration.x, dtype=np.float32)
 
   def _update_leads(self, sm, available: bool):
+=======
+  def _update_lead_bars(self, sm):
+>>>>>>> b919cedcde85b874e030028060af0792a734b577
     plan = sm['longitudinalPlan']
     if plan.longitudinalPlanSource == log.LongitudinalPlan.LongitudinalPlanSource.e2e and len(sm['modelV2'].leadsV3) > 1:
       leads = [(lead.prob > 0.5, lead.x[0], -lead.y[0]) for lead in list(sm['modelV2'].leadsV3)[:2]]
@@ -353,6 +376,9 @@ class ModelRenderer(Widget):
     # both leads can be the same vehicle
     if leads[0][0] and abs(leads[1][1] - leads[0][1]) < 3.0:
       leads[1] = (False, 0.0, 0.0)
+    ss, cs = sm['selfdriveState'], sm['carState']
+    # braking disengages without making openpilot unavailable
+    available = ss.enabled or ss.engageable or cs.brakePressed
     self.has_lead = available and (leads[0][0] or leads[1][0])
 
     lane = self._path.raw_points
@@ -381,7 +407,7 @@ class ModelRenderer(Widget):
 
     # the radar is at the front of the car, which is what stops at the planned stop
     lead_distances = [d_rel for present, d_rel, _ in leads if present]
-    planning_stop = self._stop_point.update(sm['modelV2'], sm.updated['modelV2'], sm['carState'].vEgo, lead_distances)
+    planning_stop = self._stop_point.update(sm['modelV2'], sm.updated['modelV2'], cs.vEgo, lead_distances)
     d_stop = self._stop_point.d + RADAR_TO_CAMERA
     visible = available and planning_stop and d_stop < MAX_DRAW_DISTANCE and len(lane) > 0
     # brighter than a lead bar to tell them apart
@@ -526,12 +552,7 @@ class ModelRenderer(Widget):
 
     path_pts = self._path.projected_points + np.array([self._rect.x, self._rect.y], dtype=np.float32)
 
-    if (black := (1 - self._visible) * self._available_filter.x) > 1e-2:
-      draw_polygon(self._rect, path_pts, rl.Color(0, 0, 0, round(128 * black)))
-    if self._visible < 1e-2:
-      return
-
-    if not self._longitudinal_control:
+    if not ui_state.has_longitudinal_control:
       draw_polygon(self._rect, path_pts, gradient=_faded(STOCK_PATH_GRADIENT, self._visible))
     elif len(self._path_gradient.colors) > 1:
       draw_polygon(self._rect, path_pts, gradient=_faded(self._path_gradient, self._visible))
