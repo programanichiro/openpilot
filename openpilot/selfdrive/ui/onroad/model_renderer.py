@@ -82,18 +82,10 @@ class ModelRenderer(Widget):
       stops=[],
     )
 
-<<<<<<< HEAD
     self.global_a_rel = 0
     self.global_a_rel_col = 0
     self._font_semi_bold: rl.Font = gui_app.font(FontWeight.SEMI_BOLD)
 
-    # Get longitudinal control setting from car parameters
-    if car_params := Params().get("CarParams"):
-      cp = messaging.log_from_bytes(car_params, car.CarParams)
-      self._longitudinal_control = cp.openpilotLongitudinalControl
-
-=======
->>>>>>> b919cedcde85b874e030028060af0792a734b577
   def set_transform(self, transform: np.ndarray):
     self._car_space_transform = transform.astype(np.float32)
     self._transform_dirty = True
