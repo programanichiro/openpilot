@@ -132,6 +132,10 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     bigModelLoading @100;
     bigModelFailed @102;
 
+    # イチロウパイロット独自。upstream が番号を足したらぶつかるので、その次の番号へずらす
+    hazardWarningLights @107;
+    longActiveBrakeError @108;
+
     lowBatteryDEPRECATED @40;
     soundsUnavailableDEPRECATED @47;
     deviceFallingDEPRECATED @71;
