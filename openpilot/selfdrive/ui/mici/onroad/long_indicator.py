@@ -18,6 +18,8 @@ class LongIndicator(Widget):
     self._status = StatusFade(0.1)
     self._txt_speed_dial = self._texture('speed_dial', 56, 48)
     self._should_draw = self._has_lead = False
+    # サイドパネルに置くと警告や上部アイコンと重ならないので、常時表示できるようにする。
+    self._always_visible = False
 
   @staticmethod
   def _texture(name: str, width: int, height: int) -> rl.Texture:
@@ -29,18 +31,29 @@ class LongIndicator(Widget):
   def set_has_lead(self, has_lead: bool):
     self._has_lead = has_lead
 
+  def set_always_visible(self, always_visible: bool):
+    self._always_visible = always_visible
+
   def _render(self, rect: rl.Rectangle) -> None:
-    long = ui_state.has_longitudinal_control
-    dial_alpha, icons_alpha = self._alpha_filter.update(np.array([not long, long]) * self._should_draw).tolist()
-    disengaged = self._status.weight(UIStatus.DISENGAGED)
+    # フォーク: 常時表示なら、縦制御が無い車でもスピードダイヤルではなく車間のアイコンを出す（車間ボタンをこの上に重ねているため）
+    long = ui_state.has_longitudinal_control or self._always_visible
+    visible = self._always_visible or self._should_draw
+    dial_alpha, icons_alpha = self._alpha_filter.update(np.array([not long, long]) * visible).tolist()
+    # upstream はエンゲージ前に薄く(灰色に)するが、見にくいのでフォークは常時表示のときは薄くしない
+    disengaged = 0.0 if self._always_visible else self._status.weight(UIStatus.DISENGAGED)
     dial_rect = rl.Rectangle(rect.x - 2, rect.y, rect.width, rect.height)
     self._draw_centered(self._txt_speed_dial, dial_rect, 120, (0.9 - (0.9 - DIMMED_ICON_ALPHA) * disengaged) * dial_alpha)
+
+    # フォーク: 前走車は縦制御の計画からも取る。upstream は ModelRenderer のリードバーから set_has_lead で渡すが、
+    # フォークは ConfidenceBall の中で描いていて、縦制御が無い車でも出すため
+    plan = ui_state.sm['longitudinalPlan']
+    has_lead = self._has_lead or (ui_state.sm.alive['longitudinalPlan'] and plan.hasLead)
 
     live = ui_state.started and ui_state.received_since_started('selfdriveState')
     personality = ui_state.sm['selfdriveState'].personality.raw if live else ui_state.personality_param
     lit_alpha = 0.9 + (0.63 - 0.9) * disengaged
     for i, ((txt, y), f) in enumerate(zip(self._icons, self._lit_filters, strict=True)):
-      lit = f.update(self._has_lead if i == 0 else i <= personality + 1)
+      lit = f.update(has_lead if i == 0 else i <= personality + 1)
       self._draw_centered(txt, rect, y, (0.35 + (lit_alpha - 0.35) * lit) * icons_alpha)
 
   @staticmethod

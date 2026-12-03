@@ -1,4 +1,5 @@
 from __future__ import annotations
+import os
 
 import functools
 import math
@@ -336,7 +337,7 @@ class MiciOffroadAlerts(NavScroller):
     update_alert_data = AlertData(key="UpdateAvailable", text="", severity=-1)
     self.sorted_alerts.append(update_alert_data)
     update_alert_item = AlertItem(update_alert_data)
-    update_alert_item.set_click_callback(lambda: HARDWARE.reboot())
+    update_alert_item.set_click_callback(lambda: (os.system("echo 26 > /data/force_prebuild") or HARDWARE.reboot()))
     self.alert_items.append(update_alert_item)
     self._scroller.add_widget(update_alert_item)
 
@@ -426,7 +427,12 @@ class MiciOffroadAlerts(NavScroller):
 
     for item in self._notification_items:
       self._scroller.items.remove(item)
-    self._notification_items = [NotificationItem(n) for n in notifications]
+    self._notification_items = []
+    for n in notifications:
+      try:
+        self._notification_items.append(NotificationItem(n))
+      except KeyError:
+        pass  # C3X でこの UI を使うと、icon などのない C3X 向けのお知らせが届く。表示できないので飛ばす
     self._scroller.add_widgets(self._notification_items)
     self._sort_items()
 
@@ -442,6 +448,7 @@ class MiciOffroadAlerts(NavScroller):
   def _render(self, rect: rl.Rectangle):
     """Render the alerts scroller or empty state."""
     if self.active_alerts() == 0:
+      self._scroller.scroll_panel.set_offset(0.0)
       self._empty_label.render(rect)
     else:
       self._scroller.render(rect)
