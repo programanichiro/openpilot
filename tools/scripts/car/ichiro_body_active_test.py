@@ -24,9 +24,12 @@
 #   sweep       … 指定した ID で 1 ビットずつ送る。1 回ごとに Enter 待ちで、何が動いたかを入力して記録する
 #   send        … 指定したバイト列を 1 回だけ送る
 #   scan        … サブアドレス 0x00〜0xFF に TesterPresent（何も動かさない問い合わせ）を送り、返事をする ECU を一覧にする
+#   listen      … 何も送らずに全バスを聞く。最初の数秒で平常時の ID と中身を覚え、その後は新しい ID か中身が変わったものだけ出す
+#                 （電源 OFF でキーリモコンを押したとき、C4 から見えるバスに何が流れるかを探す）
 #   --sub 0xNN  … 送り先のサブアドレス（既定 0x40）。scan で見つけた ECU に probe・sweep・send するときに使う
 import argparse
 import csv
+import select
 import sys
 import time
 from subprocess import CalledProcessError, check_output
@@ -102,6 +105,9 @@ def main():
   sw.add_argument("id", type=lambda x: int(x, 0))
   sw.add_argument("--len", type=int, default=3, help="ID の後ろの値のバイト数（ドアロックは 3）")
   sw.add_argument("--log", default="/data/ichiro_body_sweep.csv")
+  ls = sub.add_parser("listen")
+  ls.add_argument("--base", type=float, default=5.0, help="平常時として覚える秒数")
+  ls.add_argument("--log", default="/data/ichiro_body_listen.csv")
   sd = sub.add_parser("send")
   sd.add_argument("id", type=lambda x: int(x, 0))
   sd.add_argument("payload", nargs="+", type=lambda x: int(x, 0))
@@ -152,6 +158,40 @@ def main():
           note = input("何が動いた？（なければ Enter）> ")
           w.writerow([time.strftime("%F %T"), dat.hex(" "), resp, note])
           f.flush()
+
+  elif args.cmd == "listen":
+    # 電源 OFF だと panda が省電力で CAN を止めていることがあるので解除する
+    p.set_power_save(False)
+    p.can_clear(0xFFFF)
+    seen: dict[tuple[int, int], set[bytes]] = {}
+    print(f"{args.base} 秒、平常時を記録します。リモコンには触らないでください")
+    end = time.monotonic() + args.base
+    while time.monotonic() < end:
+      for addr, data, bus in p.can_recv():
+        seen.setdefault((bus, addr), set()).add(bytes(data))
+      time.sleep(0.005)
+    print(f"平常時に流れていた ID：{len(seen)} 個" + ("（何も流れていない）" if not seen else ""))
+    print("リモコンを操作してください。操作の前に Enter を押すと区切り線が入ります（Ctrl+C で終了）")
+    t0 = time.monotonic()
+    with open(args.log, "a", newline="") as f:
+      w = csv.writer(f)
+      try:
+        while True:
+          for addr, data, bus in p.can_recv():
+            d = bytes(data)
+            if d in seen.get((bus, addr), ()):
+              continue
+            seen.setdefault((bus, addr), set()).add(d)
+            line = f"{time.monotonic() - t0:8.2f}  bus{bus}  0x{addr:03X}  {d.hex(' ')}"
+            print(line)
+            w.writerow([time.strftime("%F %T"), bus, f"0x{addr:03X}", d.hex(" ")])
+            f.flush()
+          if select.select([sys.stdin], [], [], 0)[0]:
+            sys.stdin.readline()
+            print("-" * 40)
+          time.sleep(0.005)
+      except KeyboardInterrupt:
+        print("listen 終了")
 
   elif args.cmd == "send":
     dat = build(args.id, args.payload, args.sub)
