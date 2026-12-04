@@ -55,13 +55,9 @@ class AlertLayout(NamedTuple):
 class AlertRenderer(Widget):
   def __init__(self, alert_source: Callable[[], Alert | None] | None = None):
     super().__init__()
-<<<<<<< HEAD
+    self._alert_source = alert_source or (lambda: get_alert(ui_state.sm))
     # AGNOS 20.2 の pyray には raygui の GuiTextAlignmentVertical が無いので、upstream と同じ自前の enum を使う
     v_align = TextAlignmentVertical.MIDDLE if gui_app.big_ui() else TextAlignmentVertical.TOP
-=======
-    self._alert_source = alert_source or (lambda: get_alert(ui_state.sm))
-
->>>>>>> 0a3796ccf672bc44d61d9fff1ca374879787d015
     self._alert_text1_label = UnifiedLabel(text="", font_size=ALERT_FONT_BIG, font_weight=FontWeight.DISPLAY, line_height=0.86,
                                            letter_spacing=ALERT_TITLE_LETTER_SPACING, alignment_vertical=v_align)
     self._alert_text2_label = UnifiedLabel(text="", font_size=ALERT_FONT_SMALL, font_weight=FontWeight.ROMAN, line_height=0.86,

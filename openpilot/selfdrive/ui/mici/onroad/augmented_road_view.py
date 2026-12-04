@@ -125,11 +125,7 @@ class BookmarkIcon(Widget):
     elif mouse_event.left_down and self._is_swiping:
       self._swipe_current_x = mouse_event.pos.x
       swipe_offset = self._swipe_start_x - self._swipe_current_x
-<<<<<<< HEAD
       self._is_swiping_left = swipe_offset > (0 if self._interacting else 10)  # 動き出しは10px以上左に動いたらスワイプとみなす
-=======
-      self._is_swiping_left = swipe_offset > 6  # a thumb roll isn't a bookmark swipe
->>>>>>> 0a3796ccf672bc44d61d9fff1ca374879787d015
       if self._is_swiping_left:
         self._interacting = True
         if self._state == BookmarkState.HIDDEN and not self._swipe_expired:

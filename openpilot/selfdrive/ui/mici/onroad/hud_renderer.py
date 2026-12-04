@@ -150,9 +150,7 @@ class HudRenderer(Widget):
     """Update HUD state based on car state and controls state."""
     sm = ui_state.sm
     personality = str(sm['selfdriveState'].personality) if ui_state.received_since_started("selfdriveState") else ''
-    if self._personality and personality != self._personality:
-      self._set_speed_changed_time = rl.get_time()
-      self._show_personality = True
+    # イチロウパイロットは性格切り替えのポップアップを出さないので、_show_personality は立てない
     self._personality = personality
     if not ui_state.received_since_started("carState"):
       self.is_cruise_set = False
@@ -301,7 +299,6 @@ class HudRenderer(Widget):
 
   def _draw_set_speed(self, rect: rl.Rectangle) -> None:
     """Draw the MAX speed indicator box."""
-<<<<<<< HEAD
     alpha = self._set_speed_alpha_filter.update(0 < rl.get_time() - self._set_speed_changed_time < SET_SPEED_PERSISTENCE and
                                                 self._can_draw_top_icons and self._engaged)
     if self._engaged: #standstill状態でも表示したい。
@@ -310,24 +307,12 @@ class HudRenderer(Widget):
       alpha = 0.0
     # drawing_top_icons() が見る値。フォークは standstill でも出すので、上の値をそのまま使う
     self._set_speed_alpha = alpha
-=======
-    visible = 0 < rl.get_time() - self._set_speed_changed_time < SET_SPEED_PERSISTENCE and self._can_draw_top_icons
-    engaged = 1 - self._status.weight(UIStatus.DISENGAGED)
-    alpha = self._set_speed_alpha_filter.update(visible and not self._show_personality) * engaged
-    personality_alpha = self._personality_alpha_filter.update(visible and self._show_personality)
-    self._set_speed_alpha = max(alpha, personality_alpha)
-
-    if personality_alpha > 1e-2:
-      _draw_text(self._font_bold, tr(self._personality), rl.Vector2(rect.x + 17, rect.y + 6), FONT_SIZES.personality, personality_alpha)
-      _draw_text(self._font_semi_bold, tr("driving personality"), rl.Vector2(rect.x + 17, rect.y + 88), FONT_SIZES.max_speed, personality_alpha)
->>>>>>> 0a3796ccf672bc44d61d9fff1ca374879787d015
     if alpha < 1e-2:
       return
 
     x = rect.x - OFFICIAL_SHIFT_X
     y = rect.y
 
-<<<<<<< HEAD
     # draw drop shadow
     circle_radius = 162 // 2
     x += rect.width - circle_radius*2
@@ -344,8 +329,6 @@ class HudRenderer(Widget):
     #   #赤信号認識中の点滅
     #   set_speed_color = rl.Color(255, 0, 0, 255)
 
-=======
->>>>>>> 0a3796ccf672bc44d61d9fff1ca374879787d015
     set_speed = self.set_speed
     if self.is_cruise_set and not ui_state.is_metric:
       set_speed *= KM_TO_MILE
@@ -383,7 +366,6 @@ class HudRenderer(Widget):
       max_color = rl.Color(0xff, 0xff, 0, 200) #スタートダッシュ時は黄色
 
     set_speed_text = CRUISE_DISABLED_CHAR if not self.is_cruise_set else str(round(set_speed))
-<<<<<<< HEAD
 
     if set_speed_text == "1" and self.accel_engaged == 4: #MAXが1の時
       red_signal_eP_iP_set = False
@@ -425,10 +407,6 @@ class HudRenderer(Widget):
       0,
       max_color,
     )
-=======
-    _draw_text(self._font_display, set_speed_text, rl.Vector2(x + 13 + 4, y + 3 - 8 - 3 + 4), FONT_SIZES.set_speed, alpha)
-    _draw_text(self._font_semi_bold, tr("MAX"), rl.Vector2(x + 25, y + FONT_SIZES.set_speed - 7 + 4), FONT_SIZES.max_speed, alpha)
->>>>>>> 0a3796ccf672bc44d61d9fff1ca374879787d015
 
     offset_y = 0 if gui_app.big_ui() else 20 #c4で_set_speed_MAX_buttonと_accel_ctrl_disable_buttonが被らないように少し小さく。
     set_speed_rect = rl.Rectangle(x+50, y + offset_y, circle_radius*2-50+30, circle_radius*2+20-offset_y)

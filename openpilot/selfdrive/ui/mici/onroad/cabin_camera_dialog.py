@@ -315,20 +315,10 @@ class BaseCabinCameraDialog(Widget):
     offset_x = (tici_x - 1080.0) * 1.25
     offset_y = (tici_y - 540.0) * 1.25
 
-<<<<<<< HEAD
-    # Map to mici screen (scale from 2160x1080 to rect dimensions)
-    scale_x = rect.width / 2160.0
-    scale_y = rect.height / 1080.0
-    fbox_x = rect.x + rect.width / 2 + offset_x * scale_x
-    fbox_y = rect.y + rect.height / 2 + offset_y * scale_y
-    box_size = 75 if not gui_app.big_ui() else 115
-    line_thickness = 3
-=======
     # Map to mici screen, relative to the frame as it was tuned when drawn 1.5x zoomed into a 536x240 rect
     frame_scale = rect.height * self._camera_view._calc_frame_matrix(rect)[1, 1] / 360.0
     fbox_x = rect.x + rect.width / 2 + offset_x * 536.0 / 2160.0 * frame_scale
     fbox_y = rect.y + rect.height / 2 + offset_y * 240.0 / 1080.0 * frame_scale
->>>>>>> 0a3796ccf672bc44d61d9fff1ca374879787d015
 
     draw_face_frame(rl.Vector2(fbox_x, fbox_y), rl.Color(255, 255, 255, int(255 * alpha)))
 
