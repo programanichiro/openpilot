@@ -7,7 +7,7 @@
 #
 # 使い方（openpilot を止め、P・イグニッション ON・窓の周りに人がいない状態で）：
 #   verify      … 既知のアンロックを1回送って、ECU の応答の形を確かめる
-#   probe       … 値をすべて 0 にして ID を 0x01〜0xFF まで送り、どの ID が受け付けられるかだけ見る
+#   probe       … 値をすべて 0 にして ID を 0x01〜0xFF まで送り、どの ID が受け付けられるかだけ見る（--lens で値の長さを変える。0x12 以外だけ表示）
 #   sweep       … 指定した ID で 1 ビットずつ送る。1 回ごとに Enter 待ちで、何が動いたかを入力して記録する
 #   send        … 指定したバイト列を 1 回だけ送る
 #   scan        … サブアドレス 0x00〜0xFF に TesterPresent（何も動かさない問い合わせ）を送り、返事をする ECU を一覧にする
@@ -83,7 +83,8 @@ def main():
   sub = ap.add_subparsers(dest="cmd", required=True)
   sub.add_parser("verify")
   sub.add_parser("scan")
-  sub.add_parser("probe")
+  pr = sub.add_parser("probe")
+  pr.add_argument("--lens", default="3", help="ID の後ろの値のバイト数。カンマ区切りで複数（例 0,1,2,4）。0x12 は長さ違いでも返るため")
   sw = sub.add_parser("sweep")
   sw.add_argument("id", type=lambda x: int(x, 0))
   sw.add_argument("--len", type=int, default=3, help="ID の後ろの値のバイト数（ドアロックは 3）")
@@ -112,10 +113,13 @@ def main():
 
   elif args.cmd == "probe":
     # 値がすべて 0 なら何も動かさない想定。それでも念のため 1 つずつ間を空ける
+    lens = [int(x) for x in args.lens.split(",")]
     for i in range(0x01, 0x100):
-      resp = send_and_listen(p, build(i, [0x00, 0x00, 0x00], args.sub), wait=0.3)
-      if resp:
-        print(f"ID 0x{i:02X}: {describe(resp)}")
+      for n in lens:
+        resp = send_and_listen(p, build(i, [0x00] * n, args.sub), wait=0.3)
+        # 長さ違いの 0x12 は並ぶだけなので、0x12 以外（肯定や別の理由の否定）だけを出す
+        if resp and not all(r[1:5] == bytes([0x03, 0x7F, 0x30, 0x12]) for r in resp):
+          print(f"ID 0x{i:02X} 長さ{n}: {describe(resp)}")
     print("probe 終了")
 
   elif args.cmd == "sweep":
