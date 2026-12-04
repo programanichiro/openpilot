@@ -2,13 +2,16 @@
 # トヨタのボディ ECU（0x750 サブアドレス 0x40）に KWP 0x30（InputOutputControlByLocalIdentifier）を送って、
 # ドアロック以外のアクティブテスト（窓など）を探すためのスクリプト。
 #
-# 既知：ドアロック 40 05 30 11 00 80 00 00 / アンロック 40 05 30 11 00 40 00 00
+# 既知：ドアロック 40 05 30 11 00 80 00 00 / アンロック 40 05 30 11 00 40 00 00 / バックドアを開ける 40 05 30 11 00 00 80 00
+# ID 0x11 の値は 3 バイト固定（4 バイトは 7F 30 12 で否定）。サブアドレス 0x40 が受け付ける ID は 0x11 だけ
 #
 # 使い方（openpilot を止め、P・イグニッション ON・窓の周りに人がいない状態で）：
 #   verify      … 既知のアンロックを1回送って、ECU の応答の形を確かめる
 #   probe       … 値をすべて 0 にして ID を 0x01〜0xFF まで送り、どの ID が受け付けられるかだけ見る
 #   sweep       … 指定した ID で 1 ビットずつ送る。1 回ごとに Enter 待ちで、何が動いたかを入力して記録する
 #   send        … 指定したバイト列を 1 回だけ送る
+#   scan        … サブアドレス 0x00〜0xFF に TesterPresent（何も動かさない問い合わせ）を送り、返事をする ECU を一覧にする
+#   --sub 0xNN  … 送り先のサブアドレス（既定 0x40）。scan で見つけた ECU に probe・sweep・send するときに使う
 import argparse
 import csv
 import sys
@@ -22,7 +25,7 @@ TX_ADDR = 0x750
 RX_ADDR = 0x758
 SUB_ADDR = 0x40
 BUS = 0
-KNOWN = {(0x11, 1, 0x80): "ドアロック", (0x11, 1, 0x40): "ドアアンロック"}  # (ID, 値の何バイト目, ビット)
+KNOWN = {(0x11, 1, 0x80): "ドアロック", (0x11, 1, 0x40): "ドアアンロック", (0x11, 2, 0x80): "バックドアを開ける"}  # (ID, 値の何バイト目, ビット)
 
 
 def check_pandad_stopped():
@@ -35,10 +38,13 @@ def check_pandad_stopped():
       raise
 
 
-def build(local_id: int, payload: list[int]) -> bytes:
+def build(local_id: int, payload: list[int], sub: int = SUB_ADDR) -> bytes:
   # payload は 0x30・ID の後ろに続く値（例：ドアロックは [0x00, 0x80, 0x00]）
-  body = [0x30, local_id, *payload]
-  dat = bytes([SUB_ADDR, len(body), *body])
+  return build_raw([0x30, local_id, *payload], sub)
+
+
+def build_raw(body: list[int], sub: int = SUB_ADDR) -> bytes:
+  dat = bytes([sub, len(body), *body])
   return dat.ljust(8, b"\x00")
 
 
@@ -49,7 +55,8 @@ def send_and_listen(p: Panda, dat: bytes, wait: float = 0.5) -> list[bytes]:
   end = time.monotonic() + wait
   while time.monotonic() < end:
     for addr, data, bus in p.can_recv():
-      if addr == RX_ADDR and bus == BUS:
+      # 応答の先頭はサブアドレス。送った相手からの返事だけを拾う
+      if addr == RX_ADDR and bus == BUS and len(data) > 0 and data[0] == dat[0]:
         resp.append(bytes(data))
     time.sleep(0.01)
   return resp
@@ -62,7 +69,7 @@ def describe(resp: list[bytes]) -> str:
   for r in resp:
     s = r.hex(" ")
     # 応答の 3 バイト目以降が SID。0x70 = 肯定、0x7F = 否定（最後のコードが理由）
-    if 0x70 in r[1:4]:
+    if 0x70 in r[1:4] or 0x7E in r[1:4]:  # 0x7E は TesterPresent の肯定
       s += "  [肯定]"
     elif 0x7F in r[1:4]:
       s += "  [否定]"
@@ -72,8 +79,10 @@ def describe(resp: list[bytes]) -> str:
 
 def main():
   ap = argparse.ArgumentParser()
+  ap.add_argument("--sub", type=lambda x: int(x, 0), default=SUB_ADDR, help="送り先のサブアドレス（既定 0x40）")
   sub = ap.add_subparsers(dest="cmd", required=True)
   sub.add_parser("verify")
+  sub.add_parser("scan")
   sub.add_parser("probe")
   sw = sub.add_parser("sweep")
   sw.add_argument("id", type=lambda x: int(x, 0))
@@ -93,10 +102,18 @@ def main():
     print("送信", dat.hex(" "), "（アンロック）")
     print("応答", describe(send_and_listen(p, dat)))
 
+  elif args.cmd == "scan":
+    # KWP の TesterPresent（0x3E）。何も動かさず、ECU がいれば 7E（肯定）か 7F 3E（否定）を返す
+    for s in range(0x100):
+      resp = send_and_listen(p, build_raw([0x3E], s), wait=0.2)
+      if resp:
+        print(f"サブアドレス 0x{s:02X}: {describe(resp)}")
+    print("scan 終了")
+
   elif args.cmd == "probe":
     # 値がすべて 0 なら何も動かさない想定。それでも念のため 1 つずつ間を空ける
     for i in range(0x01, 0x100):
-      resp = send_and_listen(p, build(i, [0x00, 0x00, 0x00]), wait=0.3)
+      resp = send_and_listen(p, build(i, [0x00, 0x00, 0x00], args.sub), wait=0.3)
       if resp:
         print(f"ID 0x{i:02X}: {describe(resp)}")
     print("probe 終了")
@@ -107,11 +124,11 @@ def main():
       for byte_idx in range(1, args.len):  # 先頭（制御オプション）は 0 のまま
         for bit in range(8):
           val = 1 << bit
-          if (args.id, byte_idx, val) in KNOWN:
+          if args.sub == SUB_ADDR and (args.id, byte_idx, val) in KNOWN:
             continue
           payload = [0x00] * args.len
           payload[byte_idx] = val
-          dat = build(args.id, payload)
+          dat = build(args.id, payload, args.sub)
           input(f"\nEnter で送信 → {dat.hex(' ')}（Ctrl+C で中止）")
           resp = describe(send_and_listen(p, dat, wait=1.0))
           print("応答", resp)
@@ -120,7 +137,7 @@ def main():
           f.flush()
 
   elif args.cmd == "send":
-    dat = build(args.id, args.payload)
+    dat = build(args.id, args.payload, args.sub)
     print("送信", dat.hex(" "))
     print("応答", describe(send_and_listen(p, dat, wait=1.0)))
 
