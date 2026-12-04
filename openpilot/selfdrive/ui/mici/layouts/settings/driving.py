@@ -70,6 +70,9 @@ class DrivingLayoutMici(NavScroller):
       pass
     self._auto_door_lock_btn.set_click_callback(self._auto_door_lock_btn_callback)
 
+    # P に入れたら 4 枚の窓を閉める。オートドアアンロックと同じタイミング。次の走行から効く
+    self._auto_window_close_button = BigToggle("auto window close in park", "", toggle_callback=self._auto_window_close_button_callback)
+
     self._acc_min_speed_btn = BigButton("acc min speed           ", "toyota default", icon_car_key) #ファイルが無いか0ならトヨタの既定
     try:
       with open('/data/acc_min_speed.txt','r') as fp:
@@ -103,6 +106,7 @@ class DrivingLayoutMici(NavScroller):
       self._lockon_disp_disable_button,
       # self._vehicle_mass_btn,
       self._auto_door_lock_btn,
+      self._auto_window_close_button,
       self._acc_min_speed_btn,
     ])
 
@@ -292,6 +296,14 @@ class DrivingLayoutMici(NavScroller):
       pass
     self._lta_enable_sw_button.set_checked(lta_enable_sw != 0)
 
+    auto_window_close = False
+    try:
+      with open('/data/run_auto_window_close.txt') as fp:
+        auto_window_close = fp.read().strip() == '1'
+    except Exception:
+      pass
+    self._auto_window_close_button.set_checked(auto_window_close)
+
     #self._accel_method_settingの設定処理
     if ui_state.params.get_bool("AccelMethodSwitch") == False:
       self._accel_method_setting.set_value("recommend") #直接文字列をセットする
@@ -311,6 +323,10 @@ class DrivingLayoutMici(NavScroller):
       fp2.write("%d" % (lta_enable_sw))
     with open('/data/lta_enable_sw.txt','w') as fp3:
       fp3.write("%d" % (lta_enable_sw))
+
+  def _auto_window_close_button_callback(self, onoff):
+    with open('/data/run_auto_window_close.txt','w') as fp:
+      fp.write('1' if onoff else '0')
 
   def _start_accel_power_up_disp_enable_button_callback(self,onoff):
     start_accel_power_up_disp_enable = int(onoff)

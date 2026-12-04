@@ -202,6 +202,16 @@ class TogglesLayout(Widget):
           pass
         self._toggles["AutoDoorLock"] = self._auto_door_lock_btn
 
+        # P に入れたら 4 枚の窓を閉める。オートドアアンロックと同じタイミング。次の走行から効く
+        auto_window_close = False
+        try:
+          with open('/data/run_auto_window_close.txt') as fp:
+            auto_window_close = fp.read().strip() == '1'
+        except Exception:
+          pass
+        self._toggles["AutoWindowClose"] = toggle_item("Auto window close in park", initial_state=auto_window_close,
+                                                       callback=self._set_auto_window_close, icon="../offroad/icon_car_key.png")
+
         self._acc_min_speed_action = ButtonAction(text="EDIT")
         self._acc_min_speed_action.set_enabled(True)
         self._acc_min_speed_btn = ListItem(title="ACC min speed", icon="../offroad/icon_car_key.png", action_item=self._acc_min_speed_action, callback=self._edit_acc_min_speed)
@@ -292,6 +302,10 @@ class TogglesLayout(Widget):
 
   def _set_accel_method(self, button_index: int):
     self._params.put_bool("AccelMethodSwitch", button_index == 1)
+
+  def _set_auto_window_close(self, state: bool):
+    with open('/data/run_auto_window_close.txt','w') as fp:
+      fp.write('1' if state else '0')
 
   def _edit_auto_door_lock(self):
     def update_door_lock(result):
