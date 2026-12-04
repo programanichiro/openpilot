@@ -1,4 +1,5 @@
 import time
+from collections.abc import Callable
 from enum import StrEnum
 from typing import NamedTuple
 import raylib_nb as rl
@@ -52,10 +53,15 @@ class AlertLayout(NamedTuple):
 
 
 class AlertRenderer(Widget):
-  def __init__(self):
+  def __init__(self, alert_source: Callable[[], Alert | None] | None = None):
     super().__init__()
+<<<<<<< HEAD
     # AGNOS 20.2 の pyray には raygui の GuiTextAlignmentVertical が無いので、upstream と同じ自前の enum を使う
     v_align = TextAlignmentVertical.MIDDLE if gui_app.big_ui() else TextAlignmentVertical.TOP
+=======
+    self._alert_source = alert_source or (lambda: get_alert(ui_state.sm))
+
+>>>>>>> 0a3796ccf672bc44d61d9fff1ca374879787d015
     self._alert_text1_label = UnifiedLabel(text="", font_size=ALERT_FONT_BIG, font_weight=FontWeight.DISPLAY, line_height=0.86,
                                            letter_spacing=ALERT_TITLE_LETTER_SPACING, alignment_vertical=v_align)
     self._alert_text2_label = UnifiedLabel(text="", font_size=ALERT_FONT_SMALL, font_weight=FontWeight.ROMAN, line_height=0.86,
@@ -75,7 +81,9 @@ class AlertRenderer(Widget):
     self._last_icon_side: IconSide | None = None
 
     self._load_icons()
-    ui_state.add_offroad_transition_callback(self._offroad_transition)
+    # custom sources (driver camera preview) are recreated per dialog, so don't register a callback that keeps them alive
+    if alert_source is None:
+      ui_state.add_offroad_transition_callback(self._offroad_transition)
 
   def _offroad_transition(self):
     # Don't fade out an alert from the previous onroad session
@@ -88,7 +96,7 @@ class AlertRenderer(Widget):
     self._txt_blind_spot_right = gui_app.texture('icons_mici/onroad/blind_spot_left.png', 134, 150, flip_x=True)
 
   def will_render(self) -> tuple[Alert | None, bool]:
-    alert = get_alert(ui_state.sm)
+    alert = self._alert_source()
     return alert or self._prev_alert, alert is None
 
   def _icon_helper(self, alert: Alert) -> AlertLayout:
@@ -155,7 +163,7 @@ class AlertRenderer(Widget):
     return AlertLayout(text_rect, icon_layout)
 
   def _render(self, rect: rl.Rectangle) -> bool:
-    alert = get_alert(ui_state.sm)
+    alert = self._alert_source()
 
     # Animate fade and slide in/out
     self._alert_y_filter.update(self._rect.y - 50 if alert is None else self._rect.y)
