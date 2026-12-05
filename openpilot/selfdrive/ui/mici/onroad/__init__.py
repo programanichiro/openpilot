@@ -2,6 +2,7 @@ import numpy as np
 import raylib_nb as rl
 from openpilot.system.ui.lib.application import gui_app, ASSETS_DIR
 
+
 SIDE_PANEL_WIDTH = 72
 DIMMED_ICON_ALPHA = 0.32  # side panel icons while disengaged
 

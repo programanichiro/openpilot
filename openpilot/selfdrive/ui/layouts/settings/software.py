@@ -1,8 +1,10 @@
+import os
 import subprocess
 import time
 import datetime
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.selfdrive.ui.layouts.settings.ichiro_settings import ModelSelectItem, filter_branches
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.multilang import tr, trn
 from openpilot.system.ui.widgets import Widget, DialogResult
@@ -76,6 +78,7 @@ class SoftwareLayout(Widget):
       self._download_btn,
       self._install_btn,
       self._branch_btn,
+      ModelSelectItem(),  # モデル選択（イチロウパイロット）
       button_item(lambda: tr("Uninstall"), lambda: tr("UNINSTALL"), callback=self._on_uninstall),
     ], line_separator=True, spacing=0)
 
@@ -154,6 +157,7 @@ class SoftwareLayout(Widget):
   def _on_download_update(self):
     # Check if we should start checking or start downloading
     self._download_btn.action_item.set_enabled(False)
+    os.system("echo 3 > /data/force_prebuild")
     if self._download_btn.action_item.text == tr("CHECK"):
       # Start checking for updates
       self._waiting_for_updater = True
@@ -176,13 +180,14 @@ class SoftwareLayout(Widget):
   def _on_install_update(self):
     # Trigger reboot to install update
     self._install_btn.action_item.set_enabled(False)
+    os.system("echo 14 > /data/force_prebuild")
     ui_state.params.put_bool("DoReboot", True, block=True)
 
   def _on_select_branch(self):
     # Get available branches and order
     current_git_branch = ui_state.params.get("GitBranch") or ""
     branches_str = ui_state.params.get("UpdaterAvailableBranches") or ""
-    branches = [b for b in branches_str.split(",") if b]
+    branches = filter_branches([b for b in branches_str.split(",") if b])  # イチロウパイロットの配布ブランチだけ
 
     for b in [current_git_branch, "devel-staging", "devel", "nightly", "nightly-dev", "master"]:
       if b in branches:
@@ -195,6 +200,7 @@ class SoftwareLayout(Widget):
       # Confirmed selection
       if result == DialogResult.CONFIRM and self._branch_dialog is not None and self._branch_dialog.selection:
         selection = self._branch_dialog.selection
+        os.system("echo 4 > /data/force_prebuild")
         ui_state.params.put("UpdaterTargetBranch", selection, block=True)
         self._branch_btn.action_item.set_value(selection)
         self._download_btn.action_item.set_enabled(False)
