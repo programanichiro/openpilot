@@ -143,13 +143,16 @@ class ModelSelectItem(ListItem):
     actions: dict[str, Callable[[], object]] = {STOCK_LABEL: lambda: self._selector.select(None)}
     bundles = self._selector.bundles
     if bundles is not None:
+      # C3X は画面に余裕があるので一覧は長い名前で出す(短い名前は同じものがあり、古い方が隠れてしまう)
       for bundle in reversed(bundles):
-        actions.setdefault(bundle.short_name, lambda b=bundle: self._selector.select(b))
+        actions.setdefault(bundle.display_name or bundle.short_name, lambda b=bundle: self._selector.select(b))
     elif saved := self._selector.saved_model():
       # 一覧が取れないとき（通信できないとき）でも、前に選んだモデルには戻せる
       actions.setdefault(saved[1], self._selector.select_saved)
 
     current = self._selector.current_label()
+    if bundles is not None and (bundle := self._selector.current_bundle()) is not None:
+      current = bundle.display_name or bundle.short_name
 
     def handle(result: DialogResult):
       dialog, self._dialog = self._dialog, None
