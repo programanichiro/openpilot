@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 from pathlib import Path
 
@@ -11,6 +12,11 @@ STOCK_LABEL = "stock"
 META_NAME = ".selected.json"
 # 今の stock と同じ世代だけを選べるようにする。古い世代は入力や出力の形が違い、LegacyModelAdapter では動かない
 SUPPORTED_GENERATION = 12
+
+
+def plain_name(bundle: Bundle) -> str:
+  # 長い名前の末尾の日付 " (November 24, 2026)" を省いた名前。C3X の設定の行に出す
+  return re.sub(r"\s*\([^()]*\)\s*$", "", bundle.display_name) or bundle.short_name
 
 
 def model_source() -> str:
@@ -84,8 +90,8 @@ class ModelSwapSelector:
     except Exception:
       return {}
 
-  def _write_meta(self, path: str, label: str) -> None:
-    self._meta = {"path": path, "label": label}
+  def _write_meta(self, path: str, label: str, name: str = "") -> None:
+    self._meta = {"path": path, "label": label, "name": name}
     try:
       meta_path = model_root() / META_NAME
       meta_path.parent.mkdir(parents=True, exist_ok=True)
@@ -130,6 +136,15 @@ class ModelSwapSelector:
       return bundle.short_name
     return "selected"
 
+  def current_name(self) -> str:
+    # 日付を省いた長い名前。保存されていなければ短い名前(current_label)
+    path = self._param_path()
+    if path and self._meta.get("path") == path and self._meta.get("name"):
+      return self._meta["name"]
+    if path and (bundle := self.current_bundle()):
+      return plain_name(bundle)
+    return self.current_label()
+
   def reload(self) -> None:
     if self._loading or self._bundles is not None:
       return
@@ -142,7 +157,7 @@ class ModelSwapSelector:
         self._bundles = [bundle for bundle in bundles
                          if bundle.is_big == (self._source == "chestnut") and bundle.generation == SUPPORTED_GENERATION]
         if bundle := self.current_bundle():
-          self._write_meta(self._param_path() or "", bundle.short_name)
+          self._write_meta(self._param_path() or "", bundle.short_name, plain_name(bundle))
       except Exception as error:
         self._list_error = str(error)
       finally:
@@ -169,7 +184,7 @@ class ModelSwapSelector:
           path = str(paths[0])
           self._params.put(key, path, block=True)
           self._params.remove(other_key)
-          self._write_meta(path, bundle.short_name)
+          self._write_meta(path, bundle.short_name, plain_name(bundle))
           # 切り替えが済んでから、前に使っていたモデルを消す。ダウンロードに失敗したときは前のモデルが残る
           cleanup_models(paths[0])
       except Exception as error:

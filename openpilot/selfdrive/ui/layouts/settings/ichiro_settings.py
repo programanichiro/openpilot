@@ -99,7 +99,7 @@ class ModelSelectItem(ListItem):
     super().__init__(title=lambda: tr("Driving Model"), action_item=ButtonAction(lambda: tr("SELECT")), callback=self._on_click)
     self._selector = ModelSwapSelector()
     self._waiting_list = False
-    self._value = self._selector.current_label()
+    self._value = self._selector.current_name()
     self._last_refresh = 0.0
     self._dialog: MultiOptionDialog | None = None
     self.action_item.set_value(lambda: self._value)
@@ -128,7 +128,7 @@ class ModelSelectItem(ListItem):
     elif self._selector.error:
       self._value = tr("failed")
     else:
-      self._value = self._selector.current_label()
+      self._value = self._selector.current_name()
 
   def _on_click(self):
     if self._selector.bundles is None:
