@@ -951,7 +951,8 @@ class GuiApplication:
     if GuiApplication.big_ui() == True:
       if Params().get_bool("C4UIOnC3X") == True:
         scale = 2 #4でそのまま？,scale=2で最適化しているので、４にしてもレイアウトおかしくなるはず。
-    return 2160//scale if GuiApplication.big_ui() else 536
+    # SCALE は float なので 2160//1.0 が 2160.0 になる。rl.draw_rectangle などが int しか受けないので int にする
+    return int(2160//scale) if GuiApplication.big_ui() else 536
 
   @staticmethod
   def _default_height() -> int:
@@ -959,7 +960,7 @@ class GuiApplication:
     if GuiApplication.big_ui() == True:
       if Params().get_bool("C4UIOnC3X") == True:
         scale = 2 #4でそのまま？
-    return 1080//scale if GuiApplication.big_ui() else 240
+    return int(1080//scale) if GuiApplication.big_ui() else 240
 
   @staticmethod
   def big_ui() -> bool:
