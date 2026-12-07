@@ -1,3 +1,4 @@
+import base64
 import math
 
 import numpy as np
@@ -9,9 +10,10 @@ from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
 from . import stock_dependencies as stock
-from .plain_artifact import load_model
+from .plain_artifact import load_model, read_parts
 
 POLICY_INPUTS = ["img_q", "big_img_q", "feat_q", "desire_q", "packed_npy_inputs"]
+STOCK_HOST_INPUTS = {"new_img", "desire", "traffic_convention", "action_t"}  # stock の ModelState.run が値を入れる入力(state_* 以外)
 
 
 def _detect_desire_key(shapes: dict) -> str | None:
@@ -181,7 +183,7 @@ class LegacyModelAdapter:
                            warped=warped)
 
 
-class ModelSwapState:
+class LegacyModelSwapState:
   def __init__(self, cam_w: int, cam_h: int, pkl_path: str, chestnut: bool = False, verify: bool = False):
     if not COMMA_HARDWARE:
       raise RuntimeError("selected model artifacts require comma hardware")
@@ -228,3 +230,55 @@ class ModelSwapState:
     model_output = raw_output.numpy().flatten()
     sliced = {key: model_output[np.newaxis, value] for key, value in self.vision_output_slices.items()}
     return self.parser.parse_outputs(sliced)
+
+
+def _native_model_swap_state(cam_w: int, cam_h: int, pkl_path: str, chestnut: bool, verify: bool):
+  # sunnypilot が新しい形式(input_specs あり)に詰め直したモデルは、今の stock と同じ入出力なので
+  # stock の ModelState をそのまま使い、モデルの読み込みだけを差し替える(warp・入力の詰め方・出力の読み取りは stock のまま)
+  import pickle
+
+  from tinygrad.codegen.compile import lower_and_compile
+
+  from openpilot.selfdrive.modeld.helpers import MODELS_DIR
+  from openpilot.selfdrive.modeld.modeld import ModelState, compile_copy, input_view
+
+  class NativeModelSwapState(ModelState):
+    def __init__(self):  # ModelState.__init__ と同じ手順。違うのは jits の読み込み元と、run が読み込み時にコンパイル済みなこと
+      device = "AMD" if chestnut else "QCOM"
+      jits = load_model(pkl_path, device_map={"QCOM": device, "AMD": device, "NPU": device}, verify=verify)
+      self.model_device = device
+      self.input_shapes = {name: (shape, np.dtype(dtype)) for name, (shape, dtype, _) in jits['input_specs'].items()}
+      self.state_pairs = {name: f'next_{name}' for name in self.input_shapes if f'next_{name}' in jits['metadata']['output_shapes']}
+      # 公式と違う入力(sunnypilot 独自の light_img など)を持つモデルは stock の手順では正しく渡せないので読み込まない
+      if unknown := set(self.input_shapes) - set(self.state_pairs) - STOCK_HOST_INPUTS:
+        raise ValueError(f"inputs not in stock model: {sorted(unknown)}")
+      self.vision_input_names = ('img', 'big_img')
+      self.output_slices = pickle.loads(base64.b64decode(jits['metadata']['metadata']['output_slices']))
+
+      self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
+      self.chestnut = chestnut
+
+      stride, y_height, uv_height, _ = get_nv12_info(cam_w, cam_h)
+      self.frame_copy_size = stride * (y_height + uv_height)
+      self.pack_inputs()
+      with open(MODELS_DIR / f'{"big_" if chestnut else ""}driving_warp_{cam_w}x{cam_h}_tinygrad.pkl', 'rb') as f:
+        self.run_warp = pickle.load(f)['run']
+      self.run_warp.captured._linear = lower_and_compile(self.run_warp.captured._linear)
+      self.run_model = jits['run']
+      self.outputs = {name: Tensor(np.zeros(shape, dtype=dtype), device=device).realize() for name, (shape, dtype, _) in jits['output_specs'].items()}
+      for name, next_name in self.state_pairs.items():
+        state = self.input_queues[name]
+        self.outputs[next_name] = input_view(state._buffer(), self.input_shapes[name][0], state.dtype, 0)
+      self.copy_outputs = compile_copy(self.outputs['outputs'].to('CPU'))
+      self.parser = Parser()
+
+  return NativeModelSwapState()
+
+
+def ModelSwapState(cam_w: int, cam_h: int, pkl_path: str, chestnut: bool = False, verify: bool = False):
+  # 選んだモデルの形式で読み込み方を分ける。stock の経路(modeld の ModelState)は変えない
+  if not COMMA_HARDWARE:
+    raise RuntimeError("selected model artifacts require comma hardware")
+  if "input_specs" in read_parts(pkl_path)[1]:
+    return _native_model_swap_state(cam_w, cam_h, pkl_path, chestnut, verify)
+  return LegacyModelSwapState(cam_w, cam_h, pkl_path, chestnut, verify)
