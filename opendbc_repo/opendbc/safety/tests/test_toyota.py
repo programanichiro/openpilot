@@ -84,7 +84,14 @@ class TestToyotaSafetyBase(common.CarSafetyTest, common.LongitudinalAccelSafetyT
   def test_diagnostics(self):
     for should_tx, msg in ((False, b"\x6D\x02\x3E\x00\x00\x00\x00\x00"),  # fwdCamera tester present
                            (False, b"\x0F\x03\xAA\xAA\x00\x00\x00\x00"),  # non-tester present
-                           (True, b"\x0F\x02\x3E\x00\x00\x00\x00\x00")):
+                           (True, b"\x0F\x02\x3E\x00\x00\x00\x00\x00"),
+                           # パーキング時の窓の全閉。ドア 0x90〜0x93 の 30 01 00 80 だけ通す
+                           (True, b"\x90\x04\x30\x01\x00\x80\x00\x00"),
+                           (True, b"\x93\x04\x30\x01\x00\x80\x00\x00"),
+                           (False, b"\x8F\x04\x30\x01\x00\x80\x00\x00"),  # ドア以外
+                           (False, b"\x94\x04\x30\x01\x00\x80\x00\x00"),
+                           (False, b"\x90\x04\x30\x01\x00\x40\x00\x00"),  # 窓を開ける
+                           (False, b"\x90\x04\x30\x01\x00\x80\x00\x01")):
       tester_present = libsafety_py.make_CANPacket(0x750, 0, msg)
       self.assertEqual(should_tx and self.ECU_DISABLED and self.LONGITUDINAL, self._tx(tester_present))
 
