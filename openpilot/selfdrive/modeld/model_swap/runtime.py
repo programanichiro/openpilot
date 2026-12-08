@@ -240,7 +240,7 @@ def _native_model_swap_state(cam_w: int, cam_h: int, pkl_path: str, chestnut: bo
   from tinygrad.codegen.compile import lower_and_compile
 
   from openpilot.selfdrive.modeld.helpers import MODELS_DIR
-  from openpilot.selfdrive.modeld.modeld import ModelState, compile_copy, input_view
+  from openpilot.selfdrive.modeld.modeld import ModelState, compile_copy
 
   class NativeModelSwapState(ModelState):
     def __init__(self):  # ModelState.__init__ と同じ手順。違うのは jits の読み込み元と、run が読み込み時にコンパイル済みなこと
@@ -266,9 +266,6 @@ def _native_model_swap_state(cam_w: int, cam_h: int, pkl_path: str, chestnut: bo
       self.run_warp.captured._linear = lower_and_compile(self.run_warp.captured._linear)
       self.run_model = jits['run']
       self.outputs = {name: Tensor(np.zeros(shape, dtype=dtype), device=device).realize() for name, (shape, dtype, _) in jits['output_specs'].items()}
-      for name, next_name in self.state_pairs.items():
-        state = self.input_queues[name]
-        self.outputs[next_name] = input_view(state._buffer(), self.input_shapes[name][0], state.dtype, 0)
       self.copy_outputs = compile_copy(self.outputs['outputs'].to('CPU'))
       self.parser = Parser()
 
