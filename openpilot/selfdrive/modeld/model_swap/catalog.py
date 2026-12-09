@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MANIFESTS = {
-  "qcom": "https://raw.githubusercontent.com/sunnypilot/sunnypilot-models/refs/heads/gh-pages/docs/driving_models_v25.json",
+  "qcom": "https://raw.githubusercontent.com/sunnypilot/sunnypilot-models/refs/heads/gh-pages/docs/driving_models_v27.json",
   "chestnut": "https://raw.githubusercontent.com/sunnypilot/sunnypilot-models/refs/heads/gh-pages/docs/driving_models_chestnut_v28.json",
 }
 
